@@ -103,7 +103,7 @@ def select_camera():
     while True:
 
         try:
-            selected = int(input("\nSelect camera index: "))
+            selected = available[0]
 
             if selected in available:
                 print(f"\n[INFO] Selected camera: {selected}")
@@ -119,8 +119,7 @@ def select_camera():
 # INITIALIZE MEDIAPIPE
 # ==========================================
 
-mp_hands = mp.solutions.hands
-mp_drawing = mp.solutions.drawing_utils
+from mediapipe_compat import mp_hands, mp_drawing
 
 hands = mp_hands.Hands(
     static_image_mode=False,

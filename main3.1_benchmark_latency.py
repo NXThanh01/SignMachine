@@ -231,7 +231,7 @@ def select_camera():
     while True:
 
         try:
-            selected = int(input("\nSelect camera index: "))
+            selected = available[0]
 
             if selected in available:
                 print(f"\n[INFO] Selected camera: {selected}")
@@ -247,8 +247,7 @@ def select_camera():
 # INITIALIZE MEDIAPIPE
 # ==========================================
 
-mp_hands = mp.solutions.hands
-mp_drawing = mp.solutions.drawing_utils
+from mediapipe_compat import mp_hands, mp_drawing
 
 # model_complexity=1 matches hand_gesture_app.py. Set to 0 if FPS is too low.
 hands = mp_hands.Hands(
@@ -705,64 +704,127 @@ try:
         # CAMERA WINDOW
         # ==================================
 
-        display_frame = cv2.resize(
-            frame,
-            (DISPLAY_WIDTH, DISPLAY_HEIGHT)
+        # SIGN MACHINE DASHBOARD
+        message = get_message()
+        display_frame = np.full(
+            (480, 800, 3), 245, dtype=np.uint8
         )
 
-        cv2.putText(
-            display_frame,
-            f"Gesture: {prediction_text}",
-            (10, 35),
-            cv2.FONT_HERSHEY_SIMPLEX,
-            0.8,
-            (0, 255, 0),
-            2
+        font = cv2.FONT_HERSHEY_SIMPLEX
+        dark = (45, 40, 30)
+        green = (65, 130, 20)
+        gray = (110, 110, 110)
+
+        def ui_text(text, x, y, scale=0.5,
+                    color=dark, thickness=1):
+            cv2.putText(
+                display_frame, str(text), (x, y),
+                font, scale, color, thickness,
+                cv2.LINE_AA
+            )
+
+        # HEADER
+        cv2.rectangle(
+            display_frame, (0, 0), (799, 52),
+            (35, 65, 25), -1
+        )
+        ui_text("SIGN MACHINE 3.1", 16, 34,
+                0.8, (255,255,255), 2)
+        ui_text("AI ACTIVE", 665, 32,
+                0.5, (180,255,180), 1)
+
+        # CAMERA - LEFT PANEL
+        cv2.rectangle(
+            display_frame, (12, 64), (487, 404),
+            (25, 25, 25), -1
         )
 
-        cv2.putText(
-            display_frame,
-            f"FPS: {loop_fps:.1f}",
-            (10, 70),
-            cv2.FONT_HERSHEY_SIMPLEX,
-            0.6,
-            (255, 255, 255),
-            2
+        h, w = frame.shape[:2]
+        ratio = min(474 / w, 338 / h)
+        cw = max(1, int(w * ratio))
+        ch = max(1, int(h * ratio))
+
+        camera_view = cv2.resize(frame, (cw, ch))
+        cx = 12 + (474 - cw) // 2
+        cy = 64 + (338 - ch) // 2
+
+        display_frame[
+            cy:cy+ch, cx:cx+cw
+        ] = camera_view
+
+        # WHITE STATISTICS PANEL
+        cv2.rectangle(
+            display_frame, (500,64), (787,404),
+            (255,255,255), -1
         )
+
+        ui_text("AI PERFORMANCE", 515, 87, 0.55, dark, 2)
 
         if ENABLE_BENCHMARK and show_benchmark:
-            benchmark_lines = [
-                f"Read: {latest_read_ms:.1f} ms | MediaPipe: {latest_mp_ms:.1f} ms",
-                f"Extract: {latest_extract_ms:.2f} ms | RF: {latest_predict_ms:.2f} ms",
-                f"Pipeline latency: {latest_pipeline_ms:.1f} ms",
-                f"Frame latency: {latest_processing_ms:.1f} ms",
-                f"Hold elapsed: {latest_hold_elapsed_ms:.0f} / {HOLD_TIME * 1000:.0f} ms",
-                (
-                    f"Last append delay: {last_append_delay_ms:.0f} ms"
-                    if last_append_delay_ms is not None
-                    else "Last append delay: waiting"
-                ),
-                f"CPU: {latest_cpu:.1f}%" if latest_cpu is not None else "CPU: N/A",
-                f"RAM: {latest_ram:.0f} MB" if latest_ram is not None else "RAM: N/A",
-                f"Temp: {latest_temp:.1f} C" if latest_temp is not None else "Temp: N/A"
-            ]
+            ui_text("PIPELINE LATENCY", 515, 114, 0.42, gray)
+            ui_text(
+                f"{latest_pipeline_ms:.1f} ms",
+                515, 145, 1.0, green, 2
+            )
 
-            y = 100
-            for line in benchmark_lines:
-                cv2.putText(
-                    display_frame,
-                    line,
-                    (10, y),
-                    cv2.FONT_HERSHEY_SIMPLEX,
-                    0.42,
-                    (0, 220, 255),
-                    1
-                )
-                y += 19
+            cv2.line(display_frame, (515,156),
+                     (772,156), (220,220,220), 1)
 
-        message = get_message()
+            ui_text("FRAME LATENCY", 515, 180, 0.42, gray)
+            ui_text(
+                f"{latest_processing_ms:.1f} ms",
+                515, 211, 1.0, (180,90,20), 2
+            )
 
-        draw_camera_message(display_frame, message)
+            cv2.line(display_frame, (515,222),
+                     (772,222), (220,220,220), 1)
+
+            ui_text(
+                f"FPS: {loop_fps:.1f}",
+                515, 253, 0.85, green, 2
+            )
+
+            ui_text(
+                f"Camera read: {latest_read_ms:.1f} ms",
+                515, 280
+            )
+            ui_text(
+                f"MediaPipe: {latest_mp_ms:.1f} ms",
+                515, 304
+            )
+            ui_text(
+                f"Extract: {latest_extract_ms:.2f} ms",
+                515, 328
+            )
+            ui_text(
+                f"Random Forest: {latest_predict_ms:.2f} ms",
+                515, 352, 0.45
+            )
+
+            append_text = (
+                f"{last_append_delay_ms:.0f} ms"
+                if last_append_delay_ms is not None
+                else "Waiting"
+            )
+            ui_text(
+                f"Append delay: {append_text}",
+                515, 380, 0.48
+            )
+        else:
+            ui_text("Benchmark hidden", 515, 130)
+            ui_text("Press B to show", 515, 155)
+
+        # GESTURE RESULT - BOTTOM BAR
+        cv2.rectangle(
+            display_frame, (12,416), (787,467),
+            (255,255,255), -1
+        )
+        ui_text("GESTURE:", 25, 448, 0.55, gray, 1)
+        ui_text(
+            prediction_text[:40],
+            130, 449, 0.7, green, 2
+        )
+
 
         # ==================================
         # MESSAGE WINDOW
