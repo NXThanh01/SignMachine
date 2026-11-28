@@ -8,4 +8,5 @@ __pycache__/
 *.pem
 *.key
 *.log
+signmachine_benchmark_*.csv
 .DS_Store
